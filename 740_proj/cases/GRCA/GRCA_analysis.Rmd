@@ -1,0 +1,12 @@
+case study for grand canyon national park
+
+```{r}
+library(pacman)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest)
+
+df <- read_csv('../../data/total.csv')
+
+# USING MONTHLY VISITATION DATA
+grca_month_df <- read_csv('../../data/visitation/GRCA.csv')
+
+```

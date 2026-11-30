@@ -12,6 +12,9 @@ pinn_month_df <- read_csv('../../data/visitation/PINN.csv')
 
 
 ```{r}
+pinn_month_df <- pinn_month_df %>%
+  filter(Year >= 2005)
+
 ggplot(pinn_month_df,
        aes(x = Year, y = log(Year_vis))) +
   geom_line() +
@@ -53,7 +56,8 @@ pinn_month_long <- pinn_month_df %>%
       paste(Year, month_number, "01", sep = "-")
     )
   ) %>%
-  drop_na(visitation)
+  drop_na(visitation) %>%
+  filter(Year >= 2003)
 
 
 ```
