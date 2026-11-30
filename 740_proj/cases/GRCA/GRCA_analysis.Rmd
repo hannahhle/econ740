@@ -10,3 +10,87 @@ df <- read_csv('../../data/total.csv')
 grca_month_df <- read_csv('../../data/visitation/GRCA.csv')
 
 ```
+```{r}
+grca_month_df <- grca_month_df %>%
+  filter(Year >= 2000 & Year <= 2019)
+
+ggplot(grca_month_df,
+       aes(x = Year, y = log(Year_vis))) +
+  geom_line() +
+  geom_point() +
+  geom_vline(
+    xintercept = 2013,
+    linetype = "dashed",
+    color = "red"
+  ) +
+  labs(
+    title = "Grand Canyon National Park Visitation",
+    subtitle = "Dashed line indicates the 2013 Intertribal Collaboration",
+    x = "Year",
+    y = "Log annual visitation"
+  ) +
+  theme_minimal()
+```
+
+
+```{r}
+
+library(tidyr)
+
+months <- c(
+  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
+)
+
+grca_month_long <- grca_month_df %>%
+  pivot_longer(
+    cols = all_of(months),
+    names_to = "month",
+    values_to = "visitation"
+  ) %>%
+  mutate(
+    month = factor(month, levels = months),
+    month_number = match(month, months),
+    date = as.Date(
+      paste(Year, month_number, "01", sep = "-")
+    )
+  ) %>%
+  drop_na(visitation)
+
+```
+
+```{r}
+ggplot(grca_month_long,
+       aes(x = date, y = visitation)) +
+  geom_line() +
+  geom_vline(
+    xintercept = as.Date("2013-04-27"),
+    linetype = "dashed",
+    color = "red"
+  ) +
+  labs(
+    title = "Monthly Visitation at Grand Canyon NP",
+    x = "Month",
+    y = "Monthly visitation"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+ggplot(
+  grca_month_long,
+  aes(x = date, y = visitation)
+) +
+  geom_line(alpha = 0.5) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    color = "darkblue"
+  ) +
+  geom_vline(
+    xintercept = as.Date("2013-04-27"),
+    linetype = "dashed",
+    color = "red"
+  ) +
+  theme_minimal()
+```
