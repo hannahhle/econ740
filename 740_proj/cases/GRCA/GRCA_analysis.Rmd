@@ -2,12 +2,16 @@ case study for grand canyon national park
 
 ```{r}
 library(pacman)
-p_load(tidyverse, dplyr, modelsummary, gt, fixest)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest, augsynth)
 
-df <- read_csv('../../data/total.csv')
+df <- read_csv('../../data/full_vis.csv')
+parks <- read_csv('../../data/parks_name.csv', col_select = 1:4)
 
 # USING MONTHLY VISITATION DATA
 grca_month_df <- read_csv('../../data/visitation/GRCA.csv')
+
+total <- right_join(df, parks, by = "Park")
+total
 
 ```
 ```{r}
@@ -24,10 +28,10 @@ ggplot(grca_month_df,
     color = "red"
   ) +
   labs(
-    title = "Grand Canyon National Park Visitation",
+    title = "Grand Canyon National Park Visitation (2000-2019)",
     subtitle = "Dashed line indicates the 2013 Intertribal Collaboration",
     x = "Year",
-    y = "Log annual visitation"
+    y = "Log Annual Visitation"
   ) +
   theme_minimal()
 ```
@@ -93,4 +97,310 @@ ggplot(
     color = "red"
   ) +
   theme_minimal()
+```
+
+I MAKE SYNTHETIC CONTROL NOW?
+YELL
+
+```{r}
+monthly_long <- total %>%
+  pivot_longer(
+    cols = all_of(months),
+    names_to = "month",
+    values_to = "visitation"
+  ) %>%
+  mutate(
+    month_number = match(month, months),
+    month_id = 12 * Year + month_number,
+    log_visitation = log(visitation)
+  ) %>%
+  filter(!is.na(visitation))
+
+```
+
+```{r}
+
+analysis_end <- 2019
+
+donor_parks <- total %>%
+  distinct(Park, start_year) %>%
+  filter(
+    is.na(start_year) |
+      start_year > analysis_end
+  ) %>%
+  filter(Park != "GAAR") %>%  # treatment date unresolved
+  pull(Park)
+
+donor_parks
+```
+```{r}
+sc_data <- monthly_long %>%
+  filter(
+    Park %in% c("GRCA", donor_parks),
+    Year <= 2019,
+    !is.na(visitation)
+  ) %>%
+  mutate(
+    treated_unit = as.integer(Park == "GRCA"),
+    log_visitation = log(visitation),
+    month_id = 12 * Year + month_number
+  )
+
+sc_data
+```
+
+
+```{r}
+analysis_end <- 2019
+
+monthly_long <- total %>%
+  select(Park, Year, all_of(months)) %>%
+  pivot_longer(
+    cols = all_of(months),
+    names_to = "month",
+    values_to = "visitation"
+  ) %>%
+  mutate(
+    month_number = match(month, months),
+    month_id = 12 * Year + month_number,#month time index
+    visitation = na_if(visitation, 0),
+    log_visitation = log(visitation)
+  ) %>%
+  filter(
+    Year <= analysis_end
+  )
+
+# monthly_long %>%
+#   summarise(
+#     missing_visitation = sum(is.na(visitation)),
+#     infinite_log = sum(!is.finite(log_visitation))
+#   )
+
+# parks treated after the analysis period or never treated
+donor_parks <- df %>%
+  distinct(Park, start_year) %>%
+  filter(
+    is.na(start_year) |
+      start_year > analysis_end
+  ) %>%
+  filter(
+    Park != "GAAR" 
+  ) %>%
+  pull(Park)
+
+sc_candidates <- c("GRCA", donor_parks)
+
+sc_data <- monthly_long %>%
+  filter(Park %in% sc_candidates) %>%
+  mutate(
+    treated_unit = as.integer(Park == "GRCA"),
+
+    valid_outcome = is.finite(log_visitation)
+  )
+
+required_months <- n_distinct(sc_data$month_id)
+
+park_check <- sc_data %>%
+  group_by(Park) %>%
+  summarise(
+    months_observed = n_distinct(month_id),
+    invalid_months = sum(!valid_outcome),
+    .groups = "drop"
+  )
+
+park_check
+```
+```{r}
+
+complete_parks <- park_check %>%
+  filter(
+    months_observed == required_months,
+    invalid_months == 0
+  ) %>%
+  pull(Park)
+
+complete_parks
+```
+
+```{r}
+sc_data_balanced <- sc_data %>%
+  filter(Park %in% complete_parks) %>%
+  select(
+    Park,
+    Year,
+    month,
+    month_number,
+    month_id,
+    visitation,
+    log_visitation,
+    treated_unit
+  )
+```
+
+```{r}
+sc_data_balanced %>%
+  count(Park)
+
+treatment_month <- 12 * 2014
+```
+
+```{r}
+syn_grca <- augsynth(
+  log_visitation ~ treated_unit,
+  unit = Park,
+  time = month_id,
+  t_int = treatment_month,
+  data = sc_data_balanced,
+  progfunc = "None",
+  scm = TRUE
+)
+summary(syn_grca)
+plot(syn_grca)
+```
+
+
+```{r}
+annual_sc <- total %>%
+  mutate(
+    Year_vis = as.numeric(Year_vis),
+    log_visitation = if_else(
+      Year_vis > 0,
+      log(Year_vis),
+      NA_real_
+    )
+  ) %>%
+  filter(
+    Year >= 2000,
+    Year <= 2019
+  )
+
+annual_sc <- annual_sc %>%
+  mutate(
+    treated_unit = as.integer(Park == "GRCA")
+  )
+```
+
+```{r}
+donor_pool <- annual_sc %>%
+  group_by(Park) %>%
+  summarise(
+    ever_treated = any(!is.na(start_year) & start_year <= 2024),
+    .groups = "drop"
+  ) %>%
+  filter(!ever_treated | Park == "GRCA") %>%
+  pull(Park)
+
+donor_pool
+```
+
+```{r}
+annual_sc <- annual_sc %>%
+  filter(Park %in% donor_pool)
+
+analysis_years <- 2000:2019
+
+complete_parks <- annual_sc %>%
+  filter(Year %in% analysis_years) %>%
+  group_by(Park) %>%
+  summarise(
+    n_years = n_distinct(Year),
+    n_invalid = sum(!is.finite(log_visitation)),
+    .groups = "drop"
+  ) %>%
+  filter(
+    n_years == length(analysis_years),
+    n_invalid == 0
+  ) %>%
+  pull(Park)
+
+annual_sc <- annual_sc %>%
+  filter(Park %in% complete_parks)
+```
+
+```{r}
+library(augsynth)
+
+syn_grca_annual <- augsynth(
+  log_visitation ~ treated_unit,
+  unit = Park,
+  time = Year,
+  t_int = 2013,
+  data = annual_sc,
+  progfunc = "None",
+  scm = TRUE
+)
+
+summary(syn_grca_annual)
+plot(syn_grca_annual)
+```
+
+```{r}
+donor_names <- annual_sc %>%
+  distinct(Park) %>%
+  filter(Park != "GRCA") %>%
+  pull(Park)
+
+weights_table <- tibble(
+  Park = donor_names,
+  weight = as.numeric(syn_grca_annual$synw)
+) %>%
+  arrange(desc(weight))
+
+weights_table
+```
+
+```{r}
+library(dplyr)
+library(tidyr)
+
+pre_fit <- annual_sc %>%
+  filter(
+    Park %in% c("GRCA", "YOSE"),
+    Year < 2013
+  ) %>%
+  select(Park, Year, log_visitation) %>%
+  pivot_wider(
+    names_from = Park,
+    values_from = log_visitation
+  ) %>%
+  mutate(
+    gap = GRCA - YOSE
+  )
+
+pre_fit
+
+pre_fit %>%
+  summarise(
+    rmspe = sqrt(mean(gap^2, na.rm = TRUE)),
+    mean_gap = mean(gap, na.rm = TRUE)
+  )
+
+library(ggplot2)
+
+annual_sc %>%
+  filter(
+    Park %in% c("GRCA", "YOSE"),
+    Year <= 2019
+  ) %>%
+  ggplot(aes(x = Year, y = log_visitation, color = Park)) +
+  geom_line() +
+  geom_vline(xintercept = 2013, linetype = "dashed") +
+  labs(
+    title = "GRCA and Yosemite Pre- and Post-Treatment Visitation",
+    y = "Log visitation"
+  ) +
+  theme_minimal()
+```
+
+
+```{r}
+annual_sc %>%
+  filter(Year < 2013) %>%
+  group_by(Year) %>%
+  summarise(
+    grca = log_visitation[Park == "GRCA"],
+    donor_min = min(log_visitation[Park != "GRCA"], na.rm = TRUE),
+    donor_max = max(log_visitation[Park != "GRCA"], na.rm = TRUE),
+    .groups = "drop"
+  )
 ```
