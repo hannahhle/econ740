@@ -14,6 +14,7 @@ total <- right_join(df, parks, by = "Park")
 total
 
 ```
+
 ```{r}
 grca_month_df <- grca_month_df %>%
   filter(Year >= 2000 & Year <= 2019)
@@ -38,8 +39,6 @@ ggplot(grca_month_df,
 
 
 ```{r}
-
-library(tidyr)
 
 months <- c(
   "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -133,6 +132,7 @@ donor_parks <- total %>%
 
 donor_parks
 ```
+
 ```{r}
 sc_data <- monthly_long %>%
   filter(
