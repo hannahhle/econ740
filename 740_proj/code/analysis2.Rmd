@@ -15,14 +15,146 @@ treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
 full_vis <- read_csv('../data/full_vis.csv')
 
 df <- right_join(treat_df, full_vis, by='Park')
+rm(treat_df)
+rm(full_vis)
 ```
 
 ```{r}
 analysis_df <- df %>%
+  filter(Year <= 2019) %>%
   mutate(
     log_vis = log(Year_vis),
     Park_id = as.integer(factor(Park))
   ) %>%
   filter(is.finite(log_vis))
 
+analysis_df <- analysis_df %>%
+  mutate(
+    # sun abraham
+    cohort = ifelse(
+      is.na(start_year),
+      9999,
+      start_year
+    ),
+    
+    # calloway santanna
+    g = ifelse(
+      is.na(start_year),
+      0,
+      start_year
+    )
+  )
 ```
+
+```{r}
+sa_unbinned <- feols(
+  log_vis ~ sunab(cohort, Year, ref.p = -1) |
+    Park + Year,
+  data = analysis_df,
+  cluster = ~Park
+)
+
+iplot(
+  sa_unbinned,
+  ref.line = 0,
+  main = "sun-abraham unbinned",
+  xlab = "Years relative to agreement",
+  ylab = "Effect on log visitation"
+)
+```
+
+```{r}
+df_sa_binned <- analysis_df %>%
+  mutate(
+    relative_period = ifelse(
+      cohort == 9999,
+      -9999,
+      Year - cohort
+    ),
+
+    relative_period_binned = case_when(
+      cohort == 9999 ~ -9999,
+      relative_period <= -10 ~ -10,
+      relative_period >= 10 ~ 10,
+      TRUE ~ relative_period
+    )
+  )
+
+sa_binned <- feols(
+  log_vis ~
+    sunab(
+      cohort,
+      relative_period_binned,
+      ref.p = -1
+    ) |
+    Park + Year,
+  data = df_sa_binned,
+  cluster = ~Park
+)
+
+iplot(
+  sa_binned,
+  ref.line = 0,
+  xlab = "Years relative to agreement",
+  ylab = "Effect on log visitation",
+  main = "sun-abraham binned"
+)
+```
+
+```{r}
+att_results <- att_gt(
+  yname = "log_vis",
+  tname = "Year",
+  idname = "Park_id",
+  gname = "g",
+  xformla = ~1,
+  data = analysis_df,
+  control_group = "nevertreated",
+  est_method = "dr",
+  allow_unbalanced_panel = TRUE,
+  bstrap = TRUE,
+  cband = TRUE,
+  clustervars = "Park_id"
+)
+
+dynamic_results <- aggte(
+  att_results,
+  type = "dynamic",
+  min_e = -10,
+  max_e = 10,
+  na.rm = TRUE
+)
+
+summary(dynamic_results)
+ggdid(dynamic_results)
+```
+
+```{r}
+dynamic_cs_long <- aggte(
+  att_results,
+  type = "dynamic",
+  min_e = -47,
+  max_e = 45,
+  na.rm = TRUE
+)
+
+summary(dynamic_cs_long)
+
+ggdid(dynamic_cs_long)
+```
+
+```{r}
+sa_check <- feols(
+  log_vis ~ sunab(cohort, Year, ref.p = -1) |
+    Park + Year,
+  data = analysis_df,
+  cluster = ~Park
+)
+
+iplot(
+  sa_check,
+  xlim = c(-10, 10),
+  ref.line = 0
+)
+```
+
