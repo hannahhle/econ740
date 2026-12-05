@@ -7,7 +7,7 @@ output: html_document
 ```{r}
 rm(list=ls())
 library(pacman)
-p_load(tidyverse, dplyr, modelsummary, gt, fixest,did)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest, did, did2s)
 ```
 
 ```{r}
@@ -114,9 +114,11 @@ att_results <- att_gt(
   allow_unbalanced_panel = TRUE,
   bstrap = TRUE,
   cband = TRUE,
-  clustervars = "Park_id"
+  clustervars = "Park_id",
+  base_period = "universal",
+  anticipation = 1
 )
-
+#anticipation = 1
 dynamic_results <- aggte(
   att_results,
   type = "dynamic",
@@ -130,31 +132,56 @@ ggdid(dynamic_results)
 ```
 
 ```{r}
-dynamic_cs_long <- aggte(
-  att_results,
-  type = "dynamic",
-  min_e = -47,
-  max_e = 45,
-  na.rm = TRUE
-)
-
-summary(dynamic_cs_long)
-
-ggdid(dynamic_cs_long)
+analysis_df %>%
+  distinct(Park, start_year) %>%
+  summarise(
+    never_treated = sum(is.na(start_year)),
+    ever_treated = sum(!is.na(start_year)),
+    total_parks = n()
+  )
 ```
+gardner 2sls
 
 ```{r}
-sa_check <- feols(
-  log_vis ~ sunab(cohort, Year, ref.p = -1) |
-    Park + Year,
-  data = analysis_df,
-  cluster = ~Park
+gardner_df <- analysis_df %>%
+  mutate(
+    treatment = as.integer(
+      !is.na(start_year) & Year >= start_year
+    ),
+
+    event_time = ifelse(
+      is.na(start_year),
+      Inf,
+      Year - start_year
+    ),
+
+    event_time_binned = case_when(
+      is.infinite(event_time) ~ Inf,
+      event_time <= -10 ~ -10,
+      event_time >= 10 ~ 10,
+      TRUE ~ event_time
+    )
+  )
+
+gardner_model <- did2s(
+  data = gardner_df,
+  yname = "log_vis",
+  first_stage = ~ 1 | Park + Year,
+  second_stage = ~ i(
+    event_time_binned,
+    ref = c(-1, Inf)
+  ),
+  treatment = "treatment",
+  cluster_var = "Park",
+  bootstrap = TRUE,
+  n_bootstraps = 999
 )
 
 iplot(
-  sa_check,
-  xlim = c(-10, 10),
-  ref.line = 0
+  gardner_model,
+  ref.line = 0,
+  xlab = "Years relative to agreement",
+  ylab = "Effect on log visitation",
+  main = "gardner 2sls"
 )
 ```
-
