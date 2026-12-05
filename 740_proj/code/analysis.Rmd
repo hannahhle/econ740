@@ -5,219 +5,203 @@ date: "`r Sys.Date()`"
 output: pdf_document
 ---
 
-```{r}
+```{r, echo=FALSE}
 rm(list=ls())
 library(pacman)
-p_load(tidyverse, dplyr, modelsummary, gt, fixest)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest,did)
 ```
 
 ```{r}
-total <- read_csv('../data/total.csv')
-total
+treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
+full_vis <- read_csv('../data/full_vis.csv')
 ```
 
 ```{r}
+annual_tot_vis <- full_vis %>%
+  select(c('Year', 'Year_vis', 'Park')) %>%
+  group_by(Year) %>%
+  summarise(total = sum(Year_vis))
 
-
-total_sum <- total %>%
-  transmute(
-    `Annual Visitation` = Year_vis,
-    `Total Spending` = tot_spend_adj,
-    `Jobs` = jobs,
-    `Labor Income` = labor_inc_adj,
-    `Value Added` = val_add_adj,
-    `Economic Output` = econ_output_adj
-  )
-
-table_gt <- datasummary(
-  `Annual Visitation` +
-    `Total Spending` +
-    `Jobs` +
-    `Labor Income` +
-    `Value Added` +
-    `Economic Output` ~
-    N + Mean + SD + Min + Median + Max,
-  data = total_sum,
-  fmt = 2,
-  notes = "Note: All dollar values are reported in thousands of 2024 dollars ($000s) and have been adjusted for inflation using the annual-average CPI-U.",
-  output = "gt"
-)
-
-```
-
-
-```{r}
-png_url <- "https://i.pinimg.com/736x/98/96/64/98966408bc79f612faf1edb2174a4afd.jpg"
-
-table_gt <- table_gt %>%
-  opt_css(
-    css = paste0(
-      "
-      table.gt_table {
-        background-image: url('", png_url, "');
-        background-size: cover;
-        background-repeat: no-repeat;
-        background-position: center;
-      }
-
-      table.gt_table th,
-      table.gt_table td,
-      table.gt_table .gt_heading,
-      table.gt_table .gt_sourcenote {
-        background-color: rgba(255, 255, 255, 0.25) !important;
-      }
-      "
-    )
-  )
-
-table_gt
+df <- right_join(treat_df, full_vis, by='Park')
 
 ```
 
 ```{r}
-total %>%
-  filter(Park == "ACAD") %>%
-  ggplot(aes(x=Year, y=tot_spend)) +
-  geom_line() +
-  geom_point()
-
-total %>%
-  filter(Park == "ACAD") %>%
-  ggplot(aes(x=Year, y=Year_vis)) +
-  geom_line() +
-  geom_point()
-```
-
-
-```{r}
-## CREATING TREATMENT TIME
-
-total_annual <- total[, -c(2:13)] # annual data only
-#write.csv(total_annual, "../data/total_yr.csv", row.names = FALSE)
- 
-did_data <- total_annual %>%
-  filter(is.na(start_year) | start_year >= 2012) %>% #removing parks that were treated before 2012 
+df1 <- df %>%
+  select(c('Park','start_year','Year','Year_vis')) %>%
+  filter(Year <= 2019) %>%
   mutate(
-    cohort = if_else(
-      !is.na(start_year) & start_year <= max(Year),
-      as.integer(start_year),
-      Inf
-      ),
-      
-    treated = as.integer(
-      is.finite(cohort) & Year >= cohort
-      ),
-    
-    log_vis = log(Year_vis),
     Year_vis = na_if(Year_vis, 0),
-    log_spend = log(tot_spend_adj),
-    log_labor_inc = log(labor_inc_adj),
-    log_val = log(val_add_adj),
-    log_econ = log(econ_output_adj)
-
+    treated = !is.na(start_year),
+    event_time = Year - start_year,
+    event_time_binned = pmax(pmin(event_time, 10), -10),
+    event_time_binned_model = ifelse(
+      treated == 1,
+      event_time_binned,
+      0
+    )
   )
 
 
 ```
 
+CALLOWAY SANT'ANNA
 ```{r}
-#SUNAB LOG VISITATION
 
-m1 <- feols(
-  log_vis ~ sunab(cohort, Year, ref.p = -1) |
-    Park + Year,
-  data = did_data,
-  cluster = ~Park
+df_cs <- df %>%
+  mutate(
+    Park_id = as.integer(factor(Park)),
+    log_vis = log(Year_vis),
+    g = ifelse(
+      is.na(start_year),
+      0,
+      start_year
+    )
+  ) %>%
+  filter(!is.na(log_vis))
+
+df_cs %>%
+  group_by(g) %>%
+  summarise(
+    parks = n_distinct(Park_id),
+    observations = n()
+  ) %>%
+  arrange(g)
+
+range(df_cs$Year, na.rm = TRUE)
+
+first_year <- min(df_cs$Year, na.rm = TRUE)
+
+df_cs %>%
+  filter(g != 0, g <= first_year) %>%
+  distinct(Park, Park_id, g)
+
+drop_parks <- df_cs %>%
+  filter(g != 0, g <= first_year) %>%
+  distinct(Park_id) %>%
+  pull(Park_id)
+
+df_cs_clean <- df_cs %>%
+  filter(
+    !Park_id %in% drop_parks,
+    !is.na(log_vis),
+    is.finite(log_vis)
+  )
+```
+```{r}
+att_results <- att_gt(
+  yname = "log_vis",
+  tname = "Year",
+  idname = "Park_id",
+  gname = "g",
+  xformla = ~1,
+  data = df_cs_clean,
+  control_group = "nevertreated",
+  est_method = "dr",
+  allow_unbalanced_panel = TRUE,
+  bstrap = TRUE,
+  cband = TRUE,
+  clustervars = "Park_id"
 )
 
-summary(m1)
-iplot(m1)
-
-# SUNAB TOT SPEND
-m2 <- feols(
-  log_spend ~ sunab(cohort, Year, ref.p = -1) |
-    Park + Year,
-  data = did_data,
-  cluster = ~Park
+dynamic_results <- aggte(
+  att_results,
+  type = "dynamic",
+  min_e = -10,
+  max_e = 10,
+  na.rm = TRUE
 )
 
-summary(m2)
-iplot(m2)
-
-# SUNAB TOT SPEND
-m3 <- feols(
-  log_spend ~ sunab(cohort, Year, ref.p = -1) |
-    Park + Year,
-  data = did_data,
-  cluster = ~Park
-)
-
-summary(m3)
-iplot(m3)
+summary(dynamic_results)
+ggdid(dynamic_results)
 ```
 
+
+SUN ABRAHAM
 ```{r}
+df_sa <- df %>%
+  mutate(
+    cohort = ifelse(
+      is.na(start_year),
+      9999,
+      start_year
+    ),
 
-vars = c("log_vis", "log_spend", "log_labor_inc", "log_val", "log_econ")
+    relative_period = ifelse(
+      cohort == 9999,
+      -9999,
+      Year - cohort
+    ),
 
-models <- setNames(
-  lapply(vars, function(outcome) {
-
-    formula <- as.formula(
-      paste0(
-        outcome,
-        " ~ sunab(cohort, Year, ref.p = -1) | Park + Year"
-      )
+    relative_period_binned = case_when(
+      cohort == 9999 ~ -9999,
+      relative_period <= -10 ~ -10,
+      relative_period >= 10 ~ 10,
+      TRUE ~ relative_period
     )
+  )
 
-    feols(
-      formula,
-      data = did_data,
-      cluster = ~Park
-    )
-  }),
-  vars
-)
-
-etable(
-  models,
-  agg = "period"
+sa_model <- feols(
+  log(Year_vis) ~
+    sunab(
+      cohort,
+      relative_period_binned,
+      ref.p = -1
+    ) |
+    Park + Year,
+  data = df_sa,
+  cluster = ~Park
 )
 
 iplot(
-  models,
-  xlab = "Years relative to adoption",
-  ylab = "Estimated effect",
-  sep = 0.5
+  sa_model,
+  ref.line = 0,
+  xlab = "years relative to first treated year",
+  ylab = "effect on log visitation",
+  main = "binned sun-abraham"
 )
 ```
 
 ```{r}
-model_no2020 <- feols(
-  log_vis ~ sunab(cohort, Year, ref.p = -1) |
-    Park + Year,
-  data = did_data %>%
-    filter(Year != 2020),
-  cluster = ~Park
-)
-
-iplot(model_no2020)
-
-```
-
-```{r}
-
-library(dplyr)
-
-did_data %>%
-  distinct(Park, cohort) %>%
+df_cs <- df %>%
   mutate(
-    cohort_group = if_else(
-      is.infinite(cohort),
-      "Never treated",
-      as.character(cohort)
+    Park_id = as.integer(factor(Park)),
+    log_vis = log(Year_vis),
+
+    # agreement year is treatment year
+    # 0 is never treated
+    g = ifelse(
+      is.na(start_year),
+      0,
+      start_year
     )
   ) %>%
-  count(cohort_group, name = "number_of_parks")
+  filter(is.finite(log_vis))
 
+att_results <- att_gt(
+  yname = "log_vis",
+  tname = "Year",
+  idname = "Park_id",
+  gname = "g",
+  xformla = ~1,
+  data = df_cs,
+  control_group = "nevertreated",
+  est_method = "dr",
+  allow_unbalanced_panel = TRUE,
+  bstrap = TRUE,
+  cband = TRUE,
+  clustervars = "Park_id"
+)
+
+dynamic_results <- aggte(
+  att_results,
+  type = "dynamic",
+  min_e = -10,
+  max_e = 10,
+  na.rm = TRUE
+)
+
+summary(dynamic_results)
+
+ggdid(dynamic_results)
 ```

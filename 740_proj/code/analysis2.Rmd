@@ -1,0 +1,28 @@
+---
+title: "analysis2"
+author: "Hannah Le"
+date: "`r Sys.Date()`"
+output: html_document
+---
+```{r}
+rm(list=ls())
+library(pacman)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest,did)
+```
+
+```{r}
+treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
+full_vis <- read_csv('../data/full_vis.csv')
+
+df <- right_join(treat_df, full_vis, by='Park')
+```
+
+```{r}
+analysis_df <- df %>%
+  mutate(
+    log_vis = log(Year_vis),
+    Park_id = as.integer(factor(Park))
+  ) %>%
+  filter(is.finite(log_vis))
+
+```
