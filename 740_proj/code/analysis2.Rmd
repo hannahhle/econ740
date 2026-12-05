@@ -4,13 +4,11 @@ author: "Hannah Le"
 date: "`r Sys.Date()`"
 output: html_document
 ---
-```{r}
+```{r, echo=FALSE}
 rm(list=ls())
 library(pacman)
 p_load(tidyverse, dplyr, modelsummary, gt, fixest, did, did2s)
-```
 
-```{r}
 treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
 full_vis <- read_csv('../data/full_vis.csv')
 
@@ -21,7 +19,7 @@ rm(full_vis)
 
 ```{r}
 analysis_df <- df %>%
-  filter(Year <= 2019) %>%
+  filter(Year <= 2024) %>%
   mutate(
     log_vis = log(Year_vis),
     Park_id = as.integer(factor(Park))
@@ -115,8 +113,7 @@ att_results <- att_gt(
   bstrap = TRUE,
   cband = TRUE,
   clustervars = "Park_id",
-  base_period = "universal",
-  anticipation = 1
+  base_period = "universal"
 )
 #anticipation = 1
 dynamic_results <- aggte(
@@ -131,15 +128,6 @@ summary(dynamic_results)
 ggdid(dynamic_results)
 ```
 
-```{r}
-analysis_df %>%
-  distinct(Park, start_year) %>%
-  summarise(
-    never_treated = sum(is.na(start_year)),
-    ever_treated = sum(!is.na(start_year)),
-    total_parks = n()
-  )
-```
 gardner 2sls
 
 ```{r}
@@ -184,4 +172,5 @@ iplot(
   ylab = "Effect on log visitation",
   main = "gardner 2sls"
 )
+
 ```
