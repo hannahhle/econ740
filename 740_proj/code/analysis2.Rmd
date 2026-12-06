@@ -15,6 +15,8 @@ full_vis <- read_csv('../data/full_vis.csv')
 df <- right_join(treat_df, full_vis, by='Park')
 rm(treat_df)
 rm(full_vis)
+
+summary(df$Year)
 ```
 
 ```{r}

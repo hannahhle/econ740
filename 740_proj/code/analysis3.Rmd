@@ -1,0 +1,168 @@
+```{r, echo=FALSE}
+rm(list=ls())
+library(pacman)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest, did, did2s)
+
+treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
+spend <- read_csv('../data/parks_spending.csv')
+
+df <- right_join(treat_df, spend, by='Park')
+rm(treat_df)
+rm(spend)
+
+
+```
+```{r}
+analysis_df <- df %>%
+  filter(Year <= 2024) %>%
+  mutate(
+    log_totsp = log(tot_spend_adj),
+    log_jobs = log(jobs),
+    log_labinc = log(labor_inc_adj),
+    log_valadd = log(val_add_adj),
+    log_econ = log(econ_output_adj),
+    Park_id = as.integer(factor(Park))
+  ) %>%
+  filter(is.finite(log_totsp))
+
+analysis_df <- analysis_df %>%
+  mutate(
+    # sun abraham
+    cohort = ifelse(
+      is.na(start_year),
+      9999,
+      start_year
+    ),
+    
+    # calloway santanna
+    g = ifelse(
+      is.na(start_year),
+      0,
+      start_year
+    )
+  )
+
+
+```
+
+```{r}
+
+library(fixest)
+
+outcomes <- c(
+  "log_totsp",
+  "log_jobs",
+  "log_labinc",
+  "log_valadd",
+  "log_econ"
+)
+
+titles <- c(
+  "Sun-Abraham: Spending",
+  "Sun-Abraham: Jobs",
+  "Sun-Abraham: Labor Income",
+  "Sun-Abraham: Value Added",
+  "Sun-Abraham: Economic Output"
+)
+
+ylabels <- c(
+  "Effect on log total spending",
+  "Effect on log jobs",
+  "Effect on log labor income",
+  "Effect on log value added",
+  "Effect on log economic output"
+)
+
+models <- list()
+
+for (i in seq_along(outcomes)) {
+
+  model_formula <- as.formula(
+    paste0(
+      outcomes[i],
+      " ~ sunab(cohort, Year, ref.p = -1) | Park + Year"
+    )
+  )
+
+  models[[outcomes[i]]] <- feols(
+    model_formula,
+    data = analysis_df,
+    cluster = ~Park
+  )
+
+  iplot(
+    models[[outcomes[i]]],
+    ref.line = 0,
+    main = titles[i],
+    xlab = "Years relative to agreement",
+    ylab = ylabels[i]
+  )
+}
+```
+```{r}
+df_sa_binned <- analysis_df %>%
+  mutate(
+    relative_period = ifelse(
+      cohort == 9999,
+      -9999,
+      Year - cohort
+    ),
+
+    relative_period_binned = case_when(
+      cohort == 9999 ~ -9999,
+      relative_period <= -5 ~ -5,
+      relative_period >= 5 ~ 5,
+      TRUE ~ relative_period
+    )
+  )
+
+sa_binned <- feols(
+  log_tot ~
+    sunab(
+      cohort,
+      relative_period_binned,
+      ref.p = -1
+    ) |
+    Park + Year,
+  data = df_sa_binned,
+  cluster = ~Park
+)
+
+```
+
+```{r}
+plot_data <- iplot(
+  sa_binned,
+  only.params = TRUE
+)$prms
+
+p1 <- ggplot(plot_data, aes(x = x, y = estimate)) +
+  geom_hline(yintercept = 0, color = "black") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_errorbar(
+    aes(ymin = ci_low, ymax = ci_high),
+    width = 0.25
+  ) +
+  geom_point() +
+  scale_x_continuous(
+    breaks = c(-5, -3, 0, 3, 5),
+    labels = c("≤ -5", "-3", "0", "3", "≥ 5")
+  ) +
+  labs(
+    x = "Years Before/After Stewardship Agreement",
+    y = "Estimated Effect on Log Visitation",
+    title = "Sun-Abraham Event Study"
+  ) +
+  theme_bw()
+p1
+
+ggsave(
+  "../figs/sunab_bin_totspend.png",
+  plot = p1,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+
+```
