@@ -44,6 +44,7 @@ analysis_df <- analysis_df %>%
   )
 ```
 
+SUN-ABRAHAM
 ```{r}
 sa_unbinned <- feols(
   log_vis ~ sunab(cohort, Year, ref.p = -1) |
@@ -90,15 +91,47 @@ sa_binned <- feols(
   cluster = ~Park
 )
 
-iplot(
-  sa_binned,
-  ref.line = 0,
-  xlab = "Years relative to agreement",
-  ylab = "Effect on log visitation",
-  main = "sun-abraham binned"
-)
 ```
 
+```{r}
+plot_data <- iplot(
+  sa_binned,
+  only.params = TRUE
+)$prms
+
+p1 <- ggplot(plot_data, aes(x = x, y = estimate)) +
+  geom_hline(yintercept = 0, color = "black") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_errorbar(
+    aes(ymin = ci_low, ymax = ci_high),
+    width = 0.25
+  ) +
+  geom_point() +
+  scale_x_continuous(
+    breaks = c(-10, -5, 0, 5, 10),
+    labels = c("≤ -10", "-5", "0", "5", "≥ 10")
+  ) +
+  labs(
+    x = "Years Before/After Stewardship Agreement",
+    y = "Estimated Effect on Log Visitation",
+    title = "Sun-Abraham Event Study"
+  ) +
+  theme_bw()
+p1
+
+ggsave(
+  "../figs/sunab_bin.png",
+  plot = p1,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+
+```
+
+
+CALLOWAY SANTANNA
 ```{r}
 att_results <- att_gt(
   yname = "log_vis",
@@ -128,8 +161,7 @@ summary(dynamic_results)
 ggdid(dynamic_results)
 ```
 
-gardner 2sls
-
+GARDENER 2SLS
 ```{r}
 gardner_df <- analysis_df %>%
   mutate(
@@ -165,12 +197,42 @@ gardner_model <- did2s(
   n_bootstraps = 999
 )
 
-iplot(
+```
+
+```{r}
+plot_data <- iplot(
   gardner_model,
-  ref.line = 0,
-  xlab = "Years relative to agreement",
-  ylab = "Effect on log visitation",
-  main = "gardner 2sls"
+  only.params = TRUE
+)$prms
+
+p2 <- ggplot(plot_data, aes(x = x, y = estimate)) +
+  geom_hline(yintercept = 0, color = "black") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_errorbar(
+    aes(ymin = ci_low, ymax = ci_high),
+    width = 0.25
+  ) +
+  geom_point() +
+  scale_x_continuous(
+    breaks = c(-10, -5, 0, 5, 10),
+    labels = c("≤ -10", "-5", "0", "5", "≥ 10")
+  ) +
+  labs(
+    x = "Years Before/After Stewardship Agreement",
+    y = "Estimated Effect on Log Visitation",
+    title = "Gardner 2SLS"
+  ) +
+  theme_bw()
+p2
+
+ggsave(
+  "../figs/gardner_bin.png",
+  plot = p2,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
 )
+
 
 ```
