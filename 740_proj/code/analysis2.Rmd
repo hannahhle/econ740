@@ -44,6 +44,20 @@ analysis_df <- analysis_df %>%
       start_year
     )
   )
+
+
+summary(analysis_df$Year)
+```
+
+```{r}
+analysis_df %>%
+  summarise(
+    mean(Year_vis),
+    sd(Year_vis),
+    min(Year_vis),
+    max(Year_vis)
+  )
+
 ```
 
 SUN-ABRAHAM
@@ -94,7 +108,7 @@ sa_binned <- feols(
 )
 
 
-summary(sa_binned)
+summary(sa_binned, agg = "ATT")
 ```
 
 ```{r}
@@ -118,7 +132,7 @@ p1 <- ggplot(plot_data, aes(x = x, y = estimate)) +
   labs(
     x = "Years Before/After Stewardship Agreement",
     y = "Estimated Effect on Log Visitation",
-    title = "Sun-Abraham Event Study"
+    title = "Event Study of Stewardship Agreement on Park Visitation, 1979-2024"
   ) +
   theme_bw()
 p1
