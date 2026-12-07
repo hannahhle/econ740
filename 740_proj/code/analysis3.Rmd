@@ -12,6 +12,7 @@ rm(spend)
 
 
 ```
+
 ```{r}
 analysis_df <- df %>%
   filter(Year <= 2024) %>%

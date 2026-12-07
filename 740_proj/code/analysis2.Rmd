@@ -93,6 +93,8 @@ sa_binned <- feols(
   cluster = ~Park
 )
 
+
+summary(sa_binned)
 ```
 
 ```{r}
