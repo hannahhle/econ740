@@ -1,0 +1,120 @@
+```{r}
+library(tidyverse, pacman)
+
+park_coords <- read_csv(
+  "https://raw.githubusercontent.com/kirkwood-justin/park-atlas-data/main/parks.csv"
+) %>%
+  filter(str_detect(designation, "National Park")) %>%
+  transmute(
+    Park = toupper(park_code),
+    Park_name = name,
+    latitude,
+    longitude
+  ) %>%
+  distinct(Park, .keep_all = TRUE)
+
+write_csv(park_coords, "../data/park_coordinates.csv")
+```
+
+```{r}
+treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
+full_vis <- read_csv('../data/full_vis.csv')
+
+df <- right_join(treat_df, full_vis, by='Park')
+rm(treat_df)
+rm(full_vis)
+
+analysis_df <- df %>%
+  filter(Year <= 2025) %>%
+  mutate(
+    log_vis = log(Year_vis),
+    Park_id = as.integer(factor(Park))
+  ) %>%
+  filter(is.finite(log_vis))
+
+missing_coords <- tibble(
+  Park = c("KICA", "NPSA", "REDW", "SEQU"),
+  Park_name = c(
+    "Kings Canyon National Park",
+    "National Park of American Samoa",
+    "Redwood National and State Parks",
+    "Sequoia National Park"
+  ),
+  latitude = c(36.8879, -14.2583, 41.2132, 36.4864),
+  longitude = c(-118.5551, -170.6836, -124.0046, -118.5658)
+)
+
+park_coords <- bind_rows(
+  park_coords,
+  missing_coords
+) %>%
+  distinct(Park, .keep_all = TRUE)
+
+map_data <- analysis_df %>%
+  distinct(Park, start_year) %>%
+  mutate(Park = toupper(Park)) %>%
+  left_join(park_coords, by = "Park") %>%
+  mutate(
+    status = if_else(
+      is.na(start_year),
+      "Never treated",
+      "Treated"
+    )
+  )
+
+map_data %>%
+  filter(is.na(latitude) | is.na(longitude))
+```
+
+```{r}
+p_load(sf, rnaturalearth, rnaturalearthdata, ggplot2)
+
+us_map <- ne_countries(
+  country = "United States of America",
+  scale = "medium",
+  returnclass = "sf"
+)
+
+park_map <- ggplot() +
+  geom_sf(
+    data = us_map,
+    fill = "gray95",
+    color = "gray70"
+  ) +
+  geom_point(
+    data = map_data,
+    aes(
+      x = longitude,
+      y = latitude,
+      color = status
+    ),
+    size = 2.5
+  ) +
+  scale_color_manual(
+    values = c(
+      "Treated" = "firebrick",
+      "Never treated" = "steelblue"
+    )
+  ) +
+  coord_sf(
+    xlim = c(-180, -50),
+    ylim = c(10, 72),
+    expand = FALSE
+  ) +
+  labs(
+    title = "National Parks by Stewardship Agreement Status",
+    color = "Treatment status",
+    x = "",
+    y = ""
+  ) +
+  theme_minimal()
+park_map
+
+ggsave(
+  "../figs/parks_map.png",
+  plot = park_map,
+  width = 9,
+  height = 6,
+  dpi = 300
+)
+```

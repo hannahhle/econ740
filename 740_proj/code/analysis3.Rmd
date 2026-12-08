@@ -1,7 +1,7 @@
 ```{r, echo=FALSE}
 rm(list=ls())
 library(pacman)
-p_load(tidyverse, dplyr, modelsummary, gt, fixest, did, did2s)
+p_load(tidyverse, dplyr, modelsummary, gt, fixest, did) #did2s
 
 treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
 spend <- read_csv('../data/parks_spending.csv')

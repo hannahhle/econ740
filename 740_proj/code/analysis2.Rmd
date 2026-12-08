@@ -21,7 +21,7 @@ summary(df$Year)
 
 ```{r}
 analysis_df <- df %>%
-  filter(Year <= 2024) %>%
+  filter(Year <= 2025) %>%
   mutate(
     log_vis = log(Year_vis),
     Park_id = as.integer(factor(Park))
@@ -132,7 +132,7 @@ p1 <- ggplot(plot_data, aes(x = x, y = estimate)) +
   labs(
     x = "Years Before/After Stewardship Agreement",
     y = "Estimated Effect on Log Visitation",
-    title = "Event Study of Stewardship Agreement on Park Visitation, 1979-2024"
+    title = "Effect of Stewardship Agreements on Park Visitation, 1979-2024"
   ) +
   theme_bw()
 p1
@@ -238,7 +238,7 @@ p2 <- ggplot(plot_data, aes(x = x, y = estimate)) +
   labs(
     x = "Years Before/After Stewardship Agreement",
     y = "Estimated Effect on Log Visitation",
-    title = "Gardner 2SLS"
+    title = "Effect of Stewardship Agreements on Park Visitation, 1979-2024 (2SLS)"
   ) +
   theme_bw()
 p2
@@ -251,6 +251,40 @@ ggsave(
   units = "in",
   dpi = 300
 )
+```
+```{r}
+analysis_df <- analysis_df %>%
+  mutate(
+    treatment = as.integer(
+      !is.na(start_year) & Year >= start_year
+    )
+  )
 
+gardner_att <- did2s(
+  data = analysis_df,
+  yname = "log_vis",
+  first_stage = ~ 1 | Park + Year,
+  second_stage = ~ treatment,
+  treatment = "treatment",
+  cluster_var = "Park"
+)
 
+summary(gardner_att)
+```
+```{r}
+analysis_df %>%
+  filter(!is.na(start_year)) %>%
+  mutate(
+    event_time = Year - start_year,
+    event_time_binned = case_when(
+      event_time <= -10 ~ -10,
+      event_time >= 10 ~ 10,
+      TRUE ~ event_time
+    )
+  ) %>%
+  group_by(event_time_binned) %>%
+  summarise(
+    treated_parks = n_distinct(Park),
+    observations = n()
+  )
 ```
