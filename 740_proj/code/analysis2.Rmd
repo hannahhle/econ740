@@ -89,8 +89,8 @@ df_sa_binned <- analysis_df %>%
 
     relative_period_binned = case_when(
       cohort == 9999 ~ -9999,
-      relative_period <= -10 ~ -10,
-      relative_period >= 10 ~ 10,
+      relative_period <= -15 ~ -15,
+      relative_period >= 15 ~ 15,
       TRUE ~ relative_period
     )
   )
@@ -126,13 +126,13 @@ p1 <- ggplot(plot_data, aes(x = x, y = estimate)) +
   ) +
   geom_point() +
   scale_x_continuous(
-    breaks = c(-10, -5, 0, 5, 10),
-    labels = c("≤ -10", "-5", "0", "5", "≥ 10")
+    breaks = c(-15, -10, -5, 0, 5, 10, 15),
+    labels = c("≤ -15", "-10", "-5", "0", "5", "10", "≥ 15")
   ) +
   labs(
     x = "Years Before/After Stewardship Agreement",
     y = "Estimated Effect on Log Visitation",
-    title = "Effect of Stewardship Agreements on Park Visitation, 1979-2024"
+    title = "Effect of Stewardship Agreements on Park Visitation, 1979-2025"
   ) +
   theme_bw()
 p1
@@ -195,8 +195,8 @@ gardner_df <- analysis_df %>%
 
     event_time_binned = case_when(
       is.infinite(event_time) ~ Inf,
-      event_time <= -10 ~ -10,
-      event_time >= 10 ~ 10,
+      event_time <= -15 ~ -15,
+      event_time >= 15 ~ 15,
       TRUE ~ event_time
     )
   )
@@ -232,13 +232,13 @@ p2 <- ggplot(plot_data, aes(x = x, y = estimate)) +
   ) +
   geom_point() +
   scale_x_continuous(
-    breaks = c(-10, -5, 0, 5, 10),
-    labels = c("≤ -10", "-5", "0", "5", "≥ 10")
+    breaks = c(-15, -10, -5, 0, 5, 10, 15),
+    labels = c("≤ -15", "-10", "-5", "0", "5", "10", "≥ 15")
   ) +
   labs(
     x = "Years Before/After Stewardship Agreement",
     y = "Estimated Effect on Log Visitation",
-    title = "Effect of Stewardship Agreements on Park Visitation, 1979-2024 (2SLS)"
+    title = "Effect of Stewardship Agreements on Park Visitation, 1979-2025 (2SLS)"
   ) +
   theme_bw()
 p2
@@ -287,4 +287,15 @@ analysis_df %>%
     treated_parks = n_distinct(Park),
     observations = n()
   )
+
+analysis_df %>%
+  distinct(Park, start_year) %>%
+  mutate(
+    status = if_else(
+      is.na(start_year),
+      "Never treated",
+      "Treated"
+    )
+  ) %>%
+  count(status)
 ```
