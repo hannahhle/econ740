@@ -21,7 +21,7 @@ summary(df$Year)
 
 ```{r}
 analysis_df <- df %>%
-  filter(Year <= 2025) %>%
+  filter(Year <= 2025 & Year != 2020) %>%
   mutate(
     log_vis = log(Year_vis),
     Park_id = as.integer(factor(Park))
@@ -45,7 +45,7 @@ analysis_df <- analysis_df %>%
     )
   )
 
-
+#rm(df)
 summary(analysis_df$Year)
 ```
 
@@ -136,15 +136,15 @@ p1 <- ggplot(plot_data, aes(x = x, y = estimate)) +
   ) +
   theme_bw()
 p1
-
-ggsave(
-  "../figs/sunab_bin.png",
-  plot = p1,
-  width = 8,
-  height = 6,
-  units = "in",
-  dpi = 300
-)
+# 
+# ggsave(
+#   "../figs/sunab_bin.png",
+#   plot = p1,
+#   width = 8,
+#   height = 6,
+#   units = "in",
+#   dpi = 300
+# )
 
 ```
 

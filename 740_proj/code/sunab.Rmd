@@ -1,0 +1,84 @@
+```{r}
+rm(list=ls())
+library(pacman)
+p_load(tidyverse, dplyr, fixest, modelsummary)
+
+treat_df <- read_csv('../data/treatment_revised.csv', col_select=c(2,4))
+full_vis <- read_csv('../data/full_vis.csv')
+
+df <- right_join(treat_df, full_vis, by='Park')
+rm(treat_df)
+rm(full_vis)
+
+analysis_df <- df %>%
+  filter(Year <= 2025) %>%
+  mutate(
+    log_vis = log(Year_vis),
+    Park_id = as.integer(factor(Park))
+  ) %>%
+  filter(is.finite(log_vis))
+
+analysis_df <- analysis_df %>%
+  mutate(cohort = ifelse(
+      is.na(start_year),
+      9999,
+      start_year
+    )
+  )
+
+```
+
+
+```{r}
+sa_df <- analysis_df %>%
+  mutate(
+    relative_period = ifelse(
+      cohort == 9999,
+      -9999,
+      Year - cohort
+    ),
+
+    relative_period_binned = case_when(
+      cohort == 9999 ~ -9999,
+      relative_period <= -15 ~ -15,
+      relative_period >= 15 ~ 15,
+      TRUE ~ relative_period
+    )
+  )
+
+sa_no2020 <- sa_df %>%
+  filter(Year != 2020)
+```
+
+```{r}
+m1 <- feols(
+  log_vis ~
+    sunab(
+      cohort,
+      relative_period_binned,
+      ref.p = -1
+    ) |
+    Park + Year,
+  data = sa_df,
+  cluster = ~Park
+)
+
+m2 <- feols(
+  log_vis ~
+    sunab(
+      cohort,
+      relative_period_binned,
+      ref.p = -1
+    ) |
+    Park + Year,
+  data = sa_no2020,
+  cluster = ~Park
+)
+
+models <- list(
+  "1" = summary(m1, agg = "ATT"),
+  "2" = summary(m2, agg = "ATT")
+)
+modelsummary(models, stars = TRUE, gof_omit = "IC|Log|Adj|Within|Std")
+```
+
